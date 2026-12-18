@@ -37,7 +37,7 @@
  *
  */
 
-#if DEVICE_I2C && DEVICE_LPTICKER
+#if DEVICE_I2C
 /* I2C
  *
  * This HAL implementation uses the nrf_drv_twi.h API primarily but switches to TWI for the
@@ -50,7 +50,7 @@
  */
 
 #include "i2c_api.h"
-#include "lp_ticker_api.h"
+#include "us_ticker_api.h"
 
 #include "object_owners.h"
 #include "pinmap_ex.h"
@@ -119,7 +119,7 @@ void i2c_init(i2c_t *obj, PinName sda, PinName scl)
     struct i2c_s *config = obj;
 #endif
 
-    const ticker_info_t *ti = lp_ticker_get_info();
+    const ticker_info_t *ti = us_ticker_get_info();
     tick2us = 1000000 / ti->frequency;
 
     /* Get instance from pin configuration. */
@@ -456,14 +456,14 @@ int i2c_byte_write(i2c_t *obj, int data)
         timeout = 10 * byte_timeout(config->frequency);
     }
 
-    start_us = tick2us * lp_ticker_read();
+    start_us = tick2us * us_ticker_read();
     now_us = start_us;
 
     /* Block until timeout or an address/data error has been detected. */
     while (((now_us - start_us) < timeout) &&
             !nrf_twi_event_check(p_twi, NRF_TWI_EVENT_TXDSENT) &&
             !nrf_twi_event_check(p_twi, NRF_TWI_EVENT_ERROR)) {
-        now_us = tick2us * lp_ticker_read();
+        now_us = tick2us * us_ticker_read();
     }
 
     /* Check error register and update return value if an address/data NACK was detected. */
@@ -521,13 +521,13 @@ int i2c_byte_read(i2c_t *obj, int last)
         /* Wait ten byte duration for data */
         uint32_t timeout = 10 * byte_timeout(config->frequency);
         /* Setup timeout */
-        uint32_t start_us = tick2us * lp_ticker_read();
+        uint32_t start_us = tick2us * us_ticker_read();
         uint32_t now_us = start_us;
 
         /* Block until timeout or data ready event has been signaled. */
         while (((now_us - start_us) < timeout) &&
                 !(nrf_twi_event_check(nordic_nrf5_twi_register[instance], NRF_TWI_EVENT_RXDREADY))) {
-            now_us = tick2us * lp_ticker_read();
+            now_us = tick2us * us_ticker_read();
         }
 
         /* Retrieve data from buffer. */
@@ -561,12 +561,12 @@ int i2c_stop(i2c_t *obj)
     nrf_twi_task_trigger(nordic_nrf5_twi_register[instance], NRF_TWI_TASK_STOP);
 
     /* Block until stop signal has been generated. */
-    uint32_t start_us = tick2us * lp_ticker_read();
+    uint32_t start_us = tick2us * us_ticker_read();
     uint32_t now_us = start_us;
 
     while (((now_us - start_us) < MAXIMUM_TIMEOUT_US) &&
             !(nrf_twi_event_check(nordic_nrf5_twi_register[instance], NRF_TWI_EVENT_STOPPED))) {
-        now_us = tick2us * lp_ticker_read();
+        now_us = tick2us * us_ticker_read();
     }
 
     /* Reset state. */

@@ -36,10 +36,10 @@
  *
  */
 
-#if DEVICE_FLASH && DEVICE_LPTICKER
+#if DEVICE_FLASH
 
 #include "hal/flash_api.h"
-#include "hal/lp_ticker_api.h"
+#include "hal/us_ticker_api.h"
 
 #include "nrf_fstorage.h"
 
@@ -104,7 +104,7 @@ int32_t flash_erase_sector(flash_t *obj, uint32_t address)
     ret_code_t result = NRF_ERROR_NO_MEM;
 
     /* Setup stop watch for timeout. */
-    uint32_t start_us = lp_ticker_read();
+    uint32_t start_us = us_ticker_read();
     uint32_t now_us = start_us;
 
     /* Retry if flash is busy until timeout is reached. */
@@ -115,7 +115,7 @@ int32_t flash_erase_sector(flash_t *obj, uint32_t address)
         result = nrf_fstorage_erase(&nordic_fstorage, address, 1, NULL);
 
         /* Read timeout timer. */
-        now_us = lp_ticker_read();
+        now_us = us_ticker_read();
     }
 
     /* Convert Nordic SDK error code to mbed HAL. */
@@ -145,7 +145,7 @@ int32_t flash_program_page(flash_t *obj, uint32_t address, const uint8_t *data, 
             uint32_t word = data_word[index];
 
             /* Setup stop watch for timeout. */
-            uint32_t start_us = lp_ticker_read();
+            uint32_t start_us = us_ticker_read();
             uint32_t now_us = start_us;
 
             /* Retry if flash is busy until timeout is reached. */
@@ -158,7 +158,7 @@ int32_t flash_program_page(flash_t *obj, uint32_t address, const uint8_t *data, 
                                             NULL);
 
                 /* Read timeout timer. */
-                now_us = lp_ticker_read();            
+                now_us = us_ticker_read();            
 
             /* Loop if queue is full or until time runs out. */
             } while (((now_us - start_us) < PAGE_ERASE_TIMEOUT_US) &&
