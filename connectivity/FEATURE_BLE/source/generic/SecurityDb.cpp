@@ -45,13 +45,30 @@ void SecurityDb::get_entry_local_keys(
 )
 {
     SecurityEntryKeys_t* keys = read_in_entry_local_keys(*db_handle);
+    SecurityDistributionFlags_t* entry_flags = get_distribution_flags(*db_handle);
+    /* Only an entry whose bond actually stored a local LTK may answer an
+       LTK request. A fresh stub returns a zeroed key buffer whose ediv=0 /
+       rand=0 would otherwise spuriously match every secure-connections
+       request (which always carry 0/0), poisoning the link with a null key
+       -> MIC failure -> disconnect reason 0x3D. */
+    bool have_ltk = entry_flags &&
+        (entry_flags->ltk_sent || entry_flags->secure_connections_paired);
     /* validate we have the correct key */
-    if (keys && ediv == keys->ediv && rand == keys->rand) {
+    if (keys && have_ltk && ediv == keys->ediv && rand == keys->rand) {
         cb(*db_handle, keys);
+    } else if (ediv == ediv_t() && rand == rand_t()) {
+        /* Secure-connections LTK requests always carry ediv=0/rand=0, so the
+           table-wide fallback scan below can match *any* secure-connections
+           bond and return another device's key. The peer's own entry is the
+           only valid answer; it already missed, so report not found. */
+        cb(*db_handle, NULL);
     } else {
         // Maybe this isn't the correct entry, try to find one that matches
         entry_handle_t correct_handle = find_entry_by_peer_ediv_rand(ediv, rand);
-        if (!correct_handle) {
+        SecurityDistributionFlags_t* correct_flags =
+            correct_handle ? get_distribution_flags(correct_handle) : nullptr;
+        if (!correct_handle ||
+            !(correct_flags->ltk_sent || correct_flags->secure_connections_paired)) {
             tr_warn("Failed to find ltk matching given ediv&rand");
             cb(*db_handle, NULL);
             return;
