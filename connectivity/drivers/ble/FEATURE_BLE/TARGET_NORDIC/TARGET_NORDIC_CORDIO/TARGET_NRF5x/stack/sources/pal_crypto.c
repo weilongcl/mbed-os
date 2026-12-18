@@ -364,13 +364,16 @@ static void palCryptoAuthPdu(uint8_t type, palCryptoCipherBlk_t *pBx, uint8_t *p
     break;
   }
 
-  /* X_1 := ECB(K, B_0) */
-  palCryptoEcb.w.clear[0] = pBx->w[0];
+  /* X_1 := ECB(K, B_0)
+     The Flags and Length[LSO] fixups are folded into the word stores:
+     writing them as byte accesses to the union after full-width word
+     stores is fragile under store merging - GCC 13 at -Os eliminates the
+     byte stores, leaving stale flag/length bytes in B_0 and a wrong MIC. */
+  palCryptoEcb.w.clear[0] = (pBx->w[0] & ~0xFFu) | 0x49u;             /* Flags */
   palCryptoEcb.w.clear[1] = pBx->w[1];
   palCryptoEcb.w.clear[2] = pBx->w[2];
-  palCryptoEcb.w.clear[3] = pBx->w[3];
-  palCryptoEcb.b.clear[0] = 0x49;             /* Flags */
-  palCryptoEcb.b.clear[15] = pldLen;          /* Length[LSO] */
+  palCryptoEcb.w.clear[3] = (pBx->w[3] & 0x00FFFFFFu)
+                          | ((uint32_t)pldLen << 24);                 /* Length[LSO] */
   palCryptoExecuteAesEcb();
 
   /* X_2 := ECB(K, X_1 XOR B_1) */
