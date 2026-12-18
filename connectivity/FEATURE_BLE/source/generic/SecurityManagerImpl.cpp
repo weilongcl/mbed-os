@@ -315,11 +315,11 @@ ble_error_t SecurityManager::requestPairing(connection_handle_t connection)
     set_mitm_performed(connection, false);
     update_oob_presence(connection);
 
+    /* Don't echo the peer's MITM request into our own pairing request:
+       on a NoInputNoOutput device MITM is unsatisfiable, and advertising
+       it makes the peer select a passkey association model that can never
+       complete (confirm-value mismatch). Report only what we can do. */
     AuthenticationMask link_authentication(_default_authentication);
-
-    if (cb->mitm_requested) {
-        link_authentication.set_mitm(true);
-    }
 
     /* by default the initiator doesn't send any keys other then identity */
     KeyDistribution initiator_distribution(
@@ -371,10 +371,11 @@ ble_error_t SecurityManager::acceptPairingRequest(connection_handle_t connection
 
     update_oob_presence(connection);
 
+    /* Don't echo the peer-requested MITM flag into the pairing response:
+       on a NoInputNoOutput device MITM is unsatisfiable, and claiming it
+       makes the peer pick a passkey method whose TK we can never
+       reproduce. Report only what we can do. */
     AuthenticationMask link_authentication(_default_authentication);
-    if (cb->mitm_requested) {
-        link_authentication.set_mitm(true);
-    }
 
     KeyDistribution initiator_distribution = cb->get_initiator_key_distribution();
 
@@ -1402,8 +1403,9 @@ ble_error_t SecurityManager::slave_security_request(connection_handle_t connecti
         tr_error("Connection %d - Failure, control block not available", connection);
         return BLE_ERROR_INVALID_PARAM;
     }
+    /* Never advertise MITM in the security request that this device's IO
+       capabilities cannot satisfy. */
     AuthenticationMask link_authentication(_default_authentication);
-    link_authentication.set_mitm(cb->mitm_requested);
     return _pal.slave_security_request(connection, link_authentication);
 }
 #endif // BLE_ROLE_PERIPHERAL
