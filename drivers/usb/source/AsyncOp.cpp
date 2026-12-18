@@ -55,7 +55,11 @@ void AsyncOp::wait(rtos::Mutex *host_mutex, rtos::Kernel::Clock::duration_u32 re
     done = _list == NULL;
     // Wait is only allowed to be called from one thread
     MBED_ASSERT(_wait == NULL);
-    _wait = &sem;
+    if (!done) {
+        // Don't publish a pointer to a stack object that is about to be
+        // destructed - complete() must never see _wait set here.
+        _wait = &sem;
+    }
     core_util_critical_section_exit();
 
     if (done) {
@@ -64,7 +68,13 @@ void AsyncOp::wait(rtos::Mutex *host_mutex, rtos::Kernel::Clock::duration_u32 re
     }
 
     if (sem.try_acquire_for(rel_time)) {
-        // Operation completion signaled semaphore
+        // Operation completion signaled the semaphore. Clear _wait before
+        // returning: sem is destructed when wait() leaves scope, and a
+        // stale _wait pointer lets a later complete() release a destructed
+        // semaphore (fatal osErrorParameter in RTX).
+        core_util_critical_section_enter();
+        _wait = NULL;
+        core_util_critical_section_exit();
         return;
     }
 
@@ -87,8 +97,10 @@ void AsyncOp::complete()
     mbed::Callback<void()> cb = _callback;
     _callback = nullptr;
     _list = nullptr;
-    if (_wait != nullptr) {
-        _wait->release();
+    rtos::Semaphore *waiter = _wait;
+    _wait = nullptr;
+    if (waiter != nullptr) {
+        waiter->release();
     }
 
     core_util_critical_section_exit();

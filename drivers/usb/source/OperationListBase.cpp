@@ -83,6 +83,9 @@ void OperationListBase::remove_all()
             // List empty, nothing left to do
             break;
         }
+        // complete() clears the op's fields but does not unlink it -
+        // dequeue explicitly or head() returns the same op forever.
+        _list.dequeue();
         op->complete();
     }
 }

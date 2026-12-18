@@ -115,6 +115,10 @@ bool Semaphore::try_acquire_for(uint32_t millisec)
 bool Semaphore::try_acquire_for(Kernel::Clock::duration_u32 rel_time)
 {
 #if MBED_CONF_RTOS_PRESENT
+    if (_id == nullptr) {
+        // No semaphore to wait on - a NULL id would trap fatally in RTX
+        return false;
+    }
     osStatus_t status = osSemaphoreAcquire(_id, rel_time.count());
     if (status == osOK) {
         return true;
@@ -162,6 +166,11 @@ bool Semaphore::try_acquire_until(Kernel::Clock::time_point abs_time)
 osStatus Semaphore::release(void)
 {
 #if MBED_CONF_RTOS_PRESENT
+    if (_id == nullptr) {
+        // A release on a NULL semaphore id traps as osErrorParameter
+        // (fatal) - report the failure instead
+        return osErrorParameter;
+    }
     return osSemaphoreRelease(_id);
 #else
     int32_t old_count = core_util_atomic_load_s32(&_count);
@@ -178,7 +187,9 @@ osStatus Semaphore::release(void)
 Semaphore::~Semaphore()
 {
 #if MBED_CONF_RTOS_PRESENT
-    osSemaphoreDelete(_id);
+    if (_id != nullptr) {
+        osSemaphoreDelete(_id);
+    }
 #endif
 }
 
